@@ -23,7 +23,8 @@ fastboot reboot fastboot
 "$HERE/wait-device.sh" fastboot 120
 fastboot getvar is-userspace
 # The repacked vendor tree is bigger than the stock 399,773,696 B partition
-# (405 MB), so grow it inside super first. 536870912 B still fits MAIN_SIZE.
+# (~422 MB with the extra VNDK interface libraries), so grow it inside super
+# first. 536870912 B still fits MAIN_SIZE.
 fastboot resize-logical-partition vendor_a 536870912
 fastboot flash system "$OUT/system.img"
 fastboot flash product "$OUT/product.img"

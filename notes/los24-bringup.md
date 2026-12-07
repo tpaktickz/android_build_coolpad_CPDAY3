@@ -68,3 +68,15 @@ Stock vendor stays, but must be repacked:
   `precompiled_sepolicy*` removed so policy is compiled from split CIL;
 - ICU and libxml2 libraries copied from the stock VNDK APEX into
   `/vendor/lib{64}` (tagged `u:object_r:vendor_file:s0`) for the MTK audio HAL.
+
+### 闪存步骤的两个硬约束（2026-12-08 补）
+
+1. **vendor 要先扩容再刷。** 重打包的 vendor 镜像 405,059,412 B 已经大于原厂
+   `vendor_a` 的 399,773,696 B，直接 `fastboot flash vendor` 会失败。必须先在
+   fastbootd 里 `fastboot resize-logical-partition vendor_a 536870912`
+   （`flash.sh` 已内置）。512 MiB 之后 MAIN 组用量
+   4,822,376,448 B 仍远小于 `BOARD_MAIN_SIZE` 8,587,837,440 B。
+2. **所有等待都要三路轮询。** 这台机器会在 preloader(0e8d:2000)、BROM(0e8d:0003)、
+   fastboot(0e8d:201c)、adb 之间无规律跳变。`scripts/wait-device.sh` 每次同时看
+   `fastboot devices`、`adb devices`、`lsusb`，`flash.sh` 已在每次 reboot 后调用它；
+   单独盯 adb 会把还在 bootloader 的设备误判为掉线。

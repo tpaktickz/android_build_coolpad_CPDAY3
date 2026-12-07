@@ -33,3 +33,12 @@ adb shell 'dd if=/tmp/gpt_head.bin of=/dev/block/mmcblk0 bs=512 conv=notrunc; \
 - `boot_a`：LBA 823296..1019903，96MB（原 32MB）
 - `vendor_boot_a`：已从 GPT 删除（原 64MB 全零，未使用）
 - 96MB boot 镜像：`state/artifacts/boot-twrp-96.img`（TWRP + SHA256_RSA2048 footer，partition_size 100663296）
+
+## 88MB boot / 8MB vendor_boot 布局（2026-12-07 实测 LK 接受）
+- boot_a: LBA 823296..1003519 (88MiB), vendor_boot_a: 1003520..1019903 (8MiB)
+- boot_b: LBA 1576960..1757183 (88MiB), vendor_boot_b: 1757184..1773567 (8MiB)
+- dtbo_a/b 起点不变 (1019904 / 1773568)
+- boot 镜像 footer: `avbtool add_hash_footer --partition_size 92274688`
+- 恢复主表: `dd if=gpt-88mb-primary.bin of=/dev/block/mmcblk0 bs=512 seek=0 conv=notrunc`
+- 恢复备表: `dd if=gpt-88mb-backup.bin of=/dev/block/mmcblk0 bs=512 skip=33 seek=122142719 count=1 conv=notrunc` + entries `skip=0 seek=122142687 count=32`
+- LK 会查 `boot` 与 `vendor_boot`；vendor_boot 不能删（无 NULL 检查），可缩到 8MiB。

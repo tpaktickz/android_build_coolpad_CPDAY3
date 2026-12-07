@@ -22,3 +22,49 @@
 
 ## TWRP
 Android 11 → Android 15/16 is a large jump. The current TWRP (AOSP 12-based ramdisk + old prebuilt kernel) will very likely need to be rebuilt for LOS 24 (new minimal manifest, matching recovery/AVB). Keep `state/boot-current.img` as fallback.
+
+## 2026-12-08: EROFS/F2FS, recovery-as-boot, device state
+
+### Kernel (4.14.186)
+- EROFS backported from the 4.19 LineageOS kernel (`fs/erofs`, LZ4HC support)
+  and verified in a vanilla 4.14.186 QEMU guest: `mkfs.erofs -zlz4hc` image
+  mounts read-only, `mkfs.f2fs` image mounts read-write.
+- `drivers/misc/mediatek/emi/Makefile` lost
+  `obj-$(CONFIG_MTK_EMI) += $(MTK_PLATFORM)/` in the earlier tree cleanup; the
+  full `Image.gz` link fails with "emi/built-in.o: No such file" until that
+  line is restored.
+- `k69v1_64_defconfig` needs explicit `CONFIG_LITTLE_CPU_MASK` /
+  `CONFIG_BIG_CPU_MASK`, otherwise the non-interactive `oldconfig` aborts.
+- `CONFIG_SECURITY_SELINUX_DEVELOP=y` is required, because the boot command
+  line passes `androidboot.selinux=permissive` and init calls
+  `security_setenforce(false)`; without it init fatally reboots.
+- Commit `cf30afaf4` on `android_kernel_coolpad_CPDAY3` master.
+
+### Why recovery-as-boot
+The LK always injects `androidboot.force_normal_boot=1`.  LineageOS' init then
+`SwitchRoot`s to `/first_stage_ramdisk` before first-stage mount, so a plain
+system-as-root boot ramdisk ends up with an empty root.  Building with
+`BOARD_USES_RECOVERY_AS_BOOT := true` puts `system/bin/recovery` and the real
+init into the same ramdisk and matches how TWRP was used before.
+
+The recovery ramdisk root is `recovery/root`, so the fstab copy must use
+`$(TARGET_COPY_OUT_RECOVERY)/root/first_stage_ramdisk/fstab.mt6768`;
+`$(TARGET_COPY_OUT_RECOVERY)/first_stage_ramdisk/...` silently never lands.
+
+### Partition layout
+- `boot_a`/`boot_b` were grown to 88 MiB and `vendor_boot_a`/`vendor_boot_b`
+  shrunk to 8 MiB (both slots) to fit a recovery ramdisk.  The LK accepts it;
+  GPT backups and restore instructions are in `backups/RESTORE-GPT.md`.
+- `system` is EROFS+LZ4HC, `userdata` is F2FS, `system_ext` lives inside
+  `/system/system_ext` (the device has no such logical partition).
+
+### Vendor partition
+Stock vendor stays, but must be repacked:
+- `/vendor/etc/fstab.mt6768`: erofs system, f2fs data, no `avb`,
+  `encryptable`, `resize` or `reservedsize` (new libfstab rejects them and the
+  whole file fails to parse, aborting first-stage mount);
+- `/vendor/etc/selinux/plat_sepolicy_vers.txt` = `30.0` and the stock
+  `vendor_sepolicy.cil` is kept (313 genfscon rules), with
+  `precompiled_sepolicy*` removed so policy is compiled from split CIL;
+- ICU and libxml2 libraries copied from the stock VNDK APEX into
+  `/vendor/lib{64}` (tagged `u:object_r:vendor_file:s0`) for the MTK audio HAL.

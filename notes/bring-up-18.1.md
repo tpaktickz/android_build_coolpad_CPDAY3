@@ -5,6 +5,11 @@ Working system: LineageOS 18.1 (Android 11) on stock Android 11 vendor.
 ## Boot
 - `boot` keeps a TWRP ramdisk (recovery-as-boot); TWRP is entered by writing
   `boot-recovery` at offset 0 of `misc` (512 KiB image).
+- TWRP is **not** built from source any more. The prebuilt images in the
+  harness workspace (`state/images/boot/`) are the only source: flashing
+  `boot-current.img` is enough, and a new kernel only needs a repack of its
+  ramdisk. The device tree `android_device_coolpad_CPDAY3_twrp` was deleted;
+  the build recipe is archived in `state/re/twrp-build-recipe/`.
 - The kernel is built out-of-tree from `CPDAY3-MT6768-kernel-source`
   (4.14.186) with `CONFIG_SECURITY_SELINUX_DEVELOP=y` so that
   `androidboot.selinux=permissive` works.
